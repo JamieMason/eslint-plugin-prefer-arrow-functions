@@ -121,7 +121,9 @@ export class Guard {
       }
       if (node.type === AST_NODE_TYPES.StaticBlock) return false;
       if (node.type === AST_NODE_TYPES.PropertyDefinition || node.type === AST_NODE_TYPES.AccessorProperty) {
-        return [...node.decorators, node.computed ? node.key : null].some((child) => child !== null && visit(child));
+        return [...(node.decorators ?? []), node.computed ? node.key : null].some(
+          (child) => child !== null && visit(child),
+        );
       }
       for (const key in node) {
         if (key === 'parent' || key === 'range' || key === 'loc') continue;

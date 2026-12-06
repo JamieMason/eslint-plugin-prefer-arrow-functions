@@ -41,3 +41,12 @@ describe('exported plugin', () => {
     expect(output).toBe('const foo = () => 1;');
   });
 });
+
+describe('parsing with espree, which omits typescript-only properties such as decorators (issue #73)', () => {
+  const config = [configs.all, { languageOptions: { sourceType: 'script' as const, ecmaVersion: 'latest' as const } }];
+
+  it('does not crash on a class field nested inside a function', () => {
+    const linter = new Linter();
+    expect(() => linter.verify('function main() { class P { a = 1; } }', config)).not.toThrow();
+  });
+});
