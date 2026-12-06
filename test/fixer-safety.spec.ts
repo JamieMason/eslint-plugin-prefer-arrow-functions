@@ -187,6 +187,8 @@ describe('function declarations which rely on hoisting are never converted', () 
       { code: 'foo(); function foo() { console.log(1); }' },
       { code: 'var x = foo(); function foo() { return 1; }' },
       { code: 'class C { static x = foo(); } function foo() { return 1; }' },
+      // the same applies within a function body (issue #73)
+      { code: 'const g = () => { const x = h(); function h() { return 1; } return x; };' },
     ],
     invalid: [
       // recursion resolves after initialization: still safe to convert
@@ -206,6 +208,17 @@ describe('function declarations which rely on hoisting are never converted', () 
         code: 'function bar() { return foo(); }\nfunction foo() { return 1; }',
         output: 'const bar = () => foo();\nconst foo = () => 1;',
         errors: errors('USE_ARROW_WHEN_FUNCTION', 'USE_ARROW_WHEN_FUNCTION'),
+      },
+      // the same applies within a function body: only the outer function converts (issue #73)
+      {
+        code: 'function g() { return h(); function h() { return 1; } }',
+        output: 'const g = () => { return h(); function h() { return 1; } };',
+        errors: errors('USE_ARROW_WHEN_FUNCTION'),
+      },
+      {
+        code: 'function g() { if (a) { h(); } function h() { return 1; } }',
+        output: 'const g = () => { if (a) { h(); } function h() { return 1; } };',
+        errors: errors('USE_ARROW_WHEN_FUNCTION'),
       },
     ],
   });
@@ -755,6 +768,17 @@ describe('declarations called before they are reached are never converted', () =
       {
         code: 'const g = () => foo();\nfunction foo() { return 1; }',
         output: 'const g = () => foo();\nconst foo = () => 1;',
+        errors: errors('USE_ARROW_WHEN_FUNCTION'),
+      },
+      // the same applies within a function body: only the outer function converts (issue #73)
+      {
+        code: 'function outer() { const g = () => foo(); g(); function foo() { return 1; } }',
+        output: 'const outer = () => { const g = () => foo(); g(); function foo() { return 1; } };',
+        errors: errors('USE_ARROW_WHEN_FUNCTION'),
+      },
+      {
+        code: 'function outer() { (() => { foo(); })(); function foo() { return 1; } }',
+        output: 'const outer = () => { (() => { foo(); })(); function foo() { return 1; } };',
         errors: errors('USE_ARROW_WHEN_FUNCTION'),
       },
     ],

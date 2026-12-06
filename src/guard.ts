@@ -239,29 +239,36 @@ export class Guard {
     return null;
   }
 
-  private isCalledEagerlyBefore(bindingText: string, before: number): boolean {
+  /** Whether a call to bindingText runs directly in the body of scopeFunction (or the file, when null) before position before */
+  private isCalledEagerlyBefore(bindingText: string, before: number, scopeFunction: AnyFunction | null): boolean {
     let isCalled = false;
-    this.eachNode(this.sourceCode.ast, (node) => {
+    this.eachNode(scopeFunction ?? this.sourceCode.ast, (node) => {
       if (isCalled) return;
       if (node.type !== AST_NODE_TYPES.CallExpression || node.range[0] >= before) return;
       if (this.normalizeText(node.callee) !== bindingText) return;
-      if (this.getEnclosingFunction(node)) return;
+      if (this.getEnclosingFunction(node) !== scopeFunction) return;
       isCalled = true;
     });
     return isCalled;
   }
 
-  /** A body the file calls before reaching the declaration is eager too, following one level only */
+  /**
+   * A reference runs eagerly when it sits directly in the body (or file) which declares fn, so runs before the
+   * declaration is reached (issue #73). A body called from there before the declaration is eager too, following one
+   * level only.
+   */
   private isEagerReference(reference: TSESLint.Scope.Reference, fn: NamedFunction): boolean {
+    const scopeFunction = this.getEnclosingFunction(fn);
     const enclosingFunction = this.getEnclosingFunction(reference.identifier);
-    if (!enclosingFunction) return true;
+    if (enclosingFunction === scopeFunction) return true;
+    if (!enclosingFunction) return false;
     const { parent } = enclosingFunction;
     // an immediately invoked function runs where it is written
     if (parent.type === AST_NODE_TYPES.CallExpression && parent.callee === enclosingFunction) {
-      return parent.range[0] < fn.range[0] && !this.getEnclosingFunction(parent);
+      return parent.range[0] < fn.range[0] && this.getEnclosingFunction(parent) === scopeFunction;
     }
     const bindingText = this.getBindingText(enclosingFunction);
-    return bindingText !== null && this.isCalledEagerlyBefore(bindingText, fn.range[0]);
+    return bindingText !== null && this.isCalledEagerlyBefore(bindingText, fn.range[0], scopeFunction);
   }
 
   /** An `if`/`else` body or LabelledItem may hold a declaration in sloppy code (Annex B.3.3, B.3.4), but not a const */
